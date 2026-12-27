@@ -4,6 +4,8 @@
 //
 // Segreti (Supabase → Edge Functions → Secrets), tutti facoltativi: senza, quel controllo viene saltato.
 //   MANAGEMENT_API_TOKEN  (o SUPABASE-PAT) token personale per la Management API (api.supabase.com)
+//   PAT_<APP>             token dell'account IpaMedia che possiede il progetto di quell'app
+//                         (es. PAT_GYMIN, PAT_NESTIN); se manca si usa il token generale
 //   GITHUB_TOKEN          token GitHub in sola lettura (Actions + Pull requests)
 //   GYMIN_MONITOR_DB_URL  stringa di connessione del ruolo monitor_ro sul DB di GymIN
 // Con body {"solo":"utenti"} (cron ogni minuto) aggiorna solo ipamonitor.connessioni (utenti online)
@@ -56,8 +58,9 @@ async function api(url: string, headers: Record<string, string>) {
 }
 
 async function controllaSupabase(app_id: string, ref: string): Promise<Controllo[]> {
-  if (!PAT) return [];
-  const h = { Authorization: `Bearer ${PAT}` };
+  const token = Deno.env.get(`PAT_${app_id.toUpperCase()}`) ?? PAT;
+  if (!token) return [];
+  const h = { Authorization: `Bearer ${token}` };
   const base = `https://api.supabase.com/v1/projects/${ref}`;
   const out: Controllo[] = [];
 
