@@ -38,3 +38,7 @@ where not exists (select 1 from ipamonitor.link l where l.url = v.url);
 delete from ipamonitor.siti where url = 'https://158-178-144-127.sslip.io/';
 delete from ipamonitor.link where app_id = 'beachin'
   and url in ('https://158-178-144-127.sslip.io', 'https://api-141-148-241-169.sslip.io', 'https://cloud.oracle.com/compute/instances');
+
+-- GymIN: nuovo progetto Supabase e sito solo su Cloudflare (gymin.ipamedia.it).
+update ipamonitor.app set supabase_ref = 'mgocjnbrfxpvtdakmvxs' where id = 'gymin';
+delete from ipamonitor.siti where url = 'https://ipamedia-gymin.github.io/GymIN/';
