@@ -8,7 +8,7 @@
 //                         (es. PAT_GYMIN, PAT_NESTIN); se manca si usa il token generale
 //   GITHUB_TOKEN          token GitHub in sola lettura (Actions + Pull requests)
 //   GYMIN_MONITOR_DB_URL  stringa di connessione del ruolo monitor_ro sul DB di GymIN
-//   BEACHIN_MONITOR_DB_URL  idem sul DB di BeachIn (Demo IPA); se manca legge dal DB locale
+//   BEACHIN_MONITOR_DB_URL  idem sul DB di BeachIn (schema beachin)
 // Con body {"solo":"utenti"} (cron ogni minuto) aggiorna solo ipamonitor.connessioni (utenti online)
 // e manda la notifica di prova ai dispositivi appena iscritti. {"solo":"test"} la rimanda a tutti.
 // Notifiche push: un controllo KO in due raccolte di fila avvisa l'app installata, il ritorno a OK pure.
@@ -31,10 +31,9 @@ const GH = Deno.env.get("GITHUB_TOKEN");
 const GYMIN_DB = Deno.env.get("GYMIN_MONITOR_DB_URL");
 const BEACHIN_DB = Deno.env.get("BEACHIN_MONITOR_DB_URL");
 
-// Legge dal DB di BeachIn: remoto con monitor_ro se configurato, altrimenti il DB locale (vecchio impianto).
+// Legge dal DB di BeachIn con il ruolo monitor_ro.
 async function leggiBeachin<T>(f: (db: postgres.Sql) => Promise<T>): Promise<T> {
-  if (!BEACHIN_DB) return await f(sql);
-  const db = postgres(BEACHIN_DB, { prepare: false, max: 1, connect_timeout: 10 });
+  const db = postgres(BEACHIN_DB!, { prepare: false, max: 1, connect_timeout: 10 });
   try { return await f(db); } finally { await db.end(); }
 }
 
@@ -144,12 +143,13 @@ async function controllaGithub(app_id: string, repo: string): Promise<Controllo[
   return out;
 }
 
-async function metricheBeachin(): Promise<Controllo> {
+async function metricheBeachin(): Promise<Controllo[]> {
+  if (!BEACHIN_DB) return [];
   try {
     const [r] = await leggiBeachin((db) => db`select * from beachin.monitor_riepilogo`);
-    return { app_id: "beachin", tipo: "metriche", oggetto: "riepilogo", ok: true, dati: r };
+    return [{ app_id: "beachin", tipo: "metriche", oggetto: "riepilogo", ok: true, dati: r }];
   } catch (e) {
-    return { app_id: "beachin", tipo: "metriche", oggetto: "riepilogo", ok: false, dati: errore(e) };
+    return [{ app_id: "beachin", tipo: "metriche", oggetto: "riepilogo", ok: false, dati: errore(e) }];
   }
 }
 
@@ -171,9 +171,10 @@ type Connessione = { chiave: string; nome: string | null; ruolo: string | null; 
 
 // Utenti online (ogni minuto): copia le viste utenti delle app in ipamonitor.connessioni.
 async function raccogliUtenti() {
-  const letture: [string, () => Promise<Connessione[]>][] = [
-    ["beachin", async () => await leggiBeachin((db) => db<Connessione[]>`select * from beachin.monitor_utenti`)],
-  ];
+  const letture: [string, () => Promise<Connessione[]>][] = [];
+  if (BEACHIN_DB) {
+    letture.push(["beachin", async () => await leggiBeachin((db) => db<Connessione[]>`select * from beachin.monitor_utenti`)]);
+  }
   if (GYMIN_DB) {
     letture.push(["gymin", async () => {
       const db = postgres(GYMIN_DB, { prepare: false, max: 1, connect_timeout: 10 });
@@ -215,7 +216,7 @@ async function preparaPush() {
   }
   await sql`insert into ipamonitor.impostazioni (chiave, valore) values ('vapid_public', ${chiavi.publicKey})
     on conflict (chiave) do update set valore = excluded.valore`;
-  webpush.setVapidDetails("https://loriscuba.github.io/ipa-monitor/", chiavi.publicKey, chiavi.privateKey);
+  webpush.setVapidDetails("https://ipamedia-beachin.github.io/IPA-Monitor/", chiavi.publicKey, chiavi.privateKey);
 }
 
 async function invia(iscrizioni: Iscrizione[], n: Notifica) {
