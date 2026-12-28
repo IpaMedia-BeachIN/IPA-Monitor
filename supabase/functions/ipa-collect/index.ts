@@ -43,8 +43,10 @@ async function cronometra<T>(f: () => Promise<T>): Promise<[T, number]> {
   return [r, Math.round(performance.now() - t0)];
 }
 
+// Toglie eventuali credenziali (utente:password@) dai messaggi d'errore prima di salvarli.
 function errore(e: unknown) {
-  return { errore: e instanceof Error ? e.message : String(e) };
+  const m = e instanceof Error ? e.message : String(e);
+  return { errore: m.replace(/\/\/[^\s/@']*@/g, "//***@") };
 }
 
 async function controllaSito(app_id: string, nome: string, url: string): Promise<Controllo> {
