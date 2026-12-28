@@ -1,6 +1,21 @@
 import { Link } from "react-router-dom";
 import { Stato } from "../components/Stato";
-import { type App, type Controllo, caricaApp, caricaUltimo, descriviProblema, livelloControllo, peggiore, quando, useDati } from "../dati";
+import {
+  type App,
+  type Controllo,
+  type Livello,
+  areaControllo,
+  caricaApp,
+  caricaUltimo,
+  descriviProblema,
+  livelloControllo,
+  logoApp,
+  peggiore,
+  problemaBreve,
+  quando,
+  quandoBreve,
+  useDati,
+} from "../dati";
 import { riassumi } from "../riassunto";
 import { PRODOTTI, demoAttiva } from "../demo";
 
@@ -49,16 +64,18 @@ function Griglia({ app, controlli }: { app: App[]; controlli: Controllo[] }) {
 function Card({ app, controlli }: { app: App; controlli: Controllo[] }) {
   const r = riassumi(controlli);
   const online = r.siti.filter((s) => s.ok).length;
-  const latenze = r.siti.filter((s) => s.ok && s.latenza_ms != null).map((s) => s.latenza_ms!);
   const ultimoDeploy = r.workflow
     .filter((w) => /deploy/i.test(w.oggetto))
     .sort((a, b) => String(b.dati?.il).localeCompare(String(a.dati?.il)))[0];
+  const logo = logoApp(app);
+  const primo = r.problemi[0];
+  const nProblemi = r.problemi.length;
 
   return (
     <Link to={`/progetto/${app.id}`} className="card">
       <div className="card-testa">
         <div className="card-nome">
-          {app.logo && <img className="logo-cliente" src={app.logo} alt="" />}
+          {logo ? <img className="logo-cliente" src={logo} alt="" /> : <span className="logo-cliente logo-iniziale">{app.nome[0]}</span>}
           <div>
             <h2>{app.nome}</h2>
             {app.citta && <span className="muto piccolo">{app.citta}</span>}
@@ -67,55 +84,44 @@ function Card({ app, controlli }: { app: App; controlli: Controllo[] }) {
         <Stato livello={r.livello} />
       </div>
 
-      <dl className="righe">
-        <dt>Web</dt>
-        <dd>
-          {r.siti.length ? (
-            <>
-              <Stato livello={peggiore(r.siti.map(livelloControllo))} testo={`${online}/${r.siti.length} online`} />
-              {latenze.length > 0 && <span className="muto"> · {Math.max(...latenze)} ms</span>}
-            </>
-          ) : (
-            <span className="muto">nessun sito</span>
-          )}
-        </dd>
-        <dt>Database</dt>
-        <dd>
-          {r.salute || r.metriche ? (
-            <Stato livello={r.database} testo={r.database === "ok" ? "Operativo" : r.database === "critico" ? "Problemi" : "Attenzione"} />
-          ) : (
-            <span className="muto">non ancora collegato</span>
-          )}
-        </dd>
-        <dt>Deploy</dt>
-        <dd>
-          {ultimoDeploy ? (
-            <>
-              {ultimoDeploy.dati?.esito ?? ultimoDeploy.dati?.stato} <span className="muto">· {quando(ultimoDeploy.dati?.il)}</span>
-            </>
-          ) : (
-            <span className="muto">—</span>
-          )}
-        </dd>
-        <dt>PR aperte</dt>
-        <dd>{r.pr ? r.pr.totale : <span className="muto">—</span>}</dd>
-      </dl>
+      <ul className="indicatori">
+        <Indicatore
+          nome="Web"
+          livello={r.siti.length ? peggiore(r.siti.map(livelloControllo)) : "assente"}
+          valore={r.siti.length ? `${online}/${r.siti.length}` : "—"}
+        />
+        <Indicatore
+          nome="Database"
+          livello={r.salute || r.metriche ? r.database : "assente"}
+          valore={!(r.salute || r.metriche) ? "—" : r.database === "ok" ? "OK" : r.database === "critico" ? "KO" : "Avviso"}
+        />
+        <Indicatore
+          nome="Deploy"
+          livello={ultimoDeploy ? livelloControllo(ultimoDeploy) : "assente"}
+          valore={ultimoDeploy ? quandoBreve(ultimoDeploy.dati?.il) : "—"}
+        />
+        <Indicatore nome="PR" livello="neutro" valore={r.pr ? String(r.pr.totale) : "—"} />
+      </ul>
 
-      {r.problemi.length > 0 && (
-        <ul className="problemi">
-          {r.problemi.slice(0, 3).map((c) => (
-            <li key={c.tipo + c.oggetto} className={`problema-${livelloControllo(c)}`}>
-              {descriviProblema(c)}
-            </li>
-          ))}
-          {r.problemi.length > 3 && <li className="muto">e altri {r.problemi.length - 3}…</li>}
-        </ul>
-      )}
-
-      <p className="piccolo muto card-piede">
-        {r.datiVecchi ? "⚠ Raccolta ferma: ultimo dato " : "Aggiornato "}
-        {quando(r.aggiornato)}
-      </p>
+      <div className="card-piede piccolo">
+        {primo ? (
+          <span className={`card-problemi problema-${livelloControllo(primo)}`} title={descriviProblema(primo)}>
+            {nProblemi === 1 ? "1 problema" : `${nProblemi} problemi`} · {areaControllo(primo)}: {problemaBreve(primo)}
+          </span>
+        ) : (
+          <span className="muto">{r.datiVecchi ? "⚠ Raccolta ferma" : "Nessun problema"}</span>
+        )}
+        <span className="muto card-ora">{quando(r.aggiornato)}</span>
+      </div>
     </Link>
+  );
+}
+
+function Indicatore({ nome, livello, valore }: { nome: string; livello: Livello | "neutro"; valore: string }) {
+  return (
+    <li className={`indicatore indicatore-${livello}`}>
+      <span className="indicatore-nome">{nome}</span>
+      <span className="indicatore-valore">{valore}</span>
+    </li>
   );
 }
