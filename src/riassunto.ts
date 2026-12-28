@@ -17,6 +17,8 @@ export type Riassunto = {
   erroriApi: Controllo | null;
   funzioni: Controllo[];
   metriche: Controllo | null;
+  /** Dispositivi in palestra (Shelly, tablet) e stato del tornello visto dal tablet. */
+  dispositivi: Controllo[];
   pr: { totale: number; bozze: number } | null;
   problemi: Controllo[];
   web: Livello;
@@ -35,6 +37,7 @@ export function riassumi(controlli: Controllo[]): Riassunto {
   const erroriApi = uno("supabase", "errori_api_10min");
   const funzioni = di("funzioni");
   const metriche = uno("metriche", "riepilogo");
+  const dispositivi = di("dispositivo").sort((a, b) => a.oggetto.localeCompare(b.oggetto));
   const prC = uno("github", "pr_aperte");
 
   const aggiornato = controlli.reduce<string | null>((m, c) => (!m || c.creato_il > m ? c.creato_il : m), null);
@@ -44,7 +47,7 @@ export function riassumi(controlli: Controllo[]): Riassunto {
   const database = peggiore([salute, erroriApi, metriche, ...funzioni].filter(Boolean).map((c) => livelloControllo(c!)));
   const problemi = controlli.filter((c) => !c.ok).sort((a, b) => (livelloControllo(a) === "critico" ? -1 : 0) - (livelloControllo(b) === "critico" ? -1 : 0));
 
-  let livello = peggiore([web, database, ...github.map(livelloControllo)]);
+  let livello = peggiore([web, database, ...github.map(livelloControllo), ...dispositivi.map(livelloControllo)]);
   if (datiVecchi && livello !== "critico") livello = "attenzione";
 
   return {
@@ -57,6 +60,7 @@ export function riassumi(controlli: Controllo[]): Riassunto {
     erroriApi,
     funzioni,
     metriche,
+    dispositivi,
     pr: prC ? { totale: Number(prC.dati?.totale ?? 0), bozze: Number(prC.dati?.bozze ?? 0) } : null,
     problemi,
     web,
