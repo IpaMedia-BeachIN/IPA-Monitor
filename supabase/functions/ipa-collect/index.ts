@@ -105,6 +105,7 @@ async function controllaSupabase(app_id: string, ref: string): Promise<Controllo
     const funzioni = await api(`${base}/functions`, h) as {
       slug: string; status: string; version: number; updated_at: number;
     }[];
+    out.push({ app_id, tipo: "funzioni", oggetto: "elenco", ok: true, dati: { totale: funzioni.length } });
     for (const f of funzioni) {
       out.push({
         app_id, tipo: "funzioni", oggetto: f.slug, ok: f.status === "ACTIVE",
@@ -138,6 +139,8 @@ async function controllaGithub(app_id: string, repo: string): Promise<Controllo[
       });
     }
     const pr = await api(`https://api.github.com/repos/${repo}/pulls?state=open&per_page=100`, h);
+    // Riga OK sullo stesso oggetto dell'errore, così un vecchio KO "api" non resta in evidenza.
+    out.push({ app_id, tipo: "github", oggetto: "api", ok: true });
     out.push({
       app_id, tipo: "github", oggetto: "pr_aperte", ok: true,
       dati: { totale: pr.length, bozze: pr.filter((p: { draft: boolean }) => p.draft).length },
