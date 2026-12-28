@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { supabase } from "./supabase";
 import { demo, demoAttiva } from "./demo";
 
-export type Tipo = "sito" | "supabase" | "funzioni" | "github" | "metriche";
+export type Tipo = "sito" | "supabase" | "funzioni" | "github" | "metriche" | "dispositivo";
 
 export type Controllo = {
   creato_il: string;
@@ -185,6 +185,8 @@ export function descriviProblema(c: Controllo): string {
     case "metriche":
       if (Number(d.mail_errori_24h) > 0) return `${d.mail_errori_24h} mail in errore nelle ultime 24 h`;
       return "Metriche con anomalie";
+    case "dispositivo":
+      return `${c.oggetto}: non risponde`;
   }
 }
 

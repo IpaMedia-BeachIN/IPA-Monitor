@@ -18,7 +18,7 @@ import webpush from "npm:web-push@3.6.7";
 
 type Controllo = {
   app_id: string;
-  tipo: "sito" | "supabase" | "funzioni" | "github" | "metriche";
+  tipo: "sito" | "supabase" | "funzioni" | "github" | "metriche" | "dispositivo";
   oggetto: string;
   ok: boolean;
   latenza_ms?: number | null;
@@ -176,6 +176,38 @@ async function metricheGymin(): Promise<Controllo[]> {
   }
 }
 
+// Dispositivi della palestra (Shelly del tornello, tablet d'ingresso): letti ogni minuto da monitor.dispositivi.
+// Online = segnale negli ultimi 3 minuti (lo Shelly batte ogni minuto, il tablet chiama di continuo).
+const DISPOSITIVO_SILENZIO_MS = 3 * 60_000;
+async function dispositiviGymin(): Promise<Controllo[]> {
+  if (!GYMIN_DB) return [];
+  const db = postgres(GYMIN_DB, { prepare: false, max: 1, connect_timeout: 10 });
+  try {
+    const righe = await db<{ tipo: string; nome: string; ultimo_segnale: Date | null; ip: string | null; dettagli: Record<string, unknown> | null }[]>`
+      select * from monitor.dispositivi`;
+    // Riga OK su "lettura" così un vecchio errore di connessione non resta in evidenza.
+    const out: Controllo[] = [{ app_id: "gymin", tipo: "dispositivo", oggetto: "lettura", ok: true }];
+    for (const r of righe) {
+      const online = r.ultimo_segnale != null && Date.now() - new Date(r.ultimo_segnale).getTime() < DISPOSITIVO_SILENZIO_MS;
+      const dati = { tipo: r.tipo, nome: r.nome, ultimo_segnale: r.ultimo_segnale, ip: r.ip, online, ...(r.dettagli ?? {}) };
+      out.push({ app_id: "gymin", tipo: "dispositivo", oggetto: `${r.tipo}:${r.nome}`, ok: online,
+        dati: online ? dati : { ...dati, errore: `${r.tipo === "shelly" ? "Shelly" : "Tablet"} ${r.nome} offline` } });
+      // Il tablet controlla lo Shelly in rete locale: se non lo raggiunge il tornello non si apre.
+      if (r.tipo === "tablet" && online && r.dettagli?.tornello_ok === false) {
+        out.push({ app_id: "gymin", tipo: "dispositivo", oggetto: `tornello:${r.nome}`, ok: false,
+          dati: { errore: `Tornello non raggiungibile dal tablet ${r.nome}: ${r.dettagli.tornello_errore ?? "errore"}` } });
+      } else if (r.tipo === "tablet") {
+        out.push({ app_id: "gymin", tipo: "dispositivo", oggetto: `tornello:${r.nome}`, ok: true, dati: { tablet: r.nome } });
+      }
+    }
+    return out;
+  } catch (e) {
+    return [{ app_id: "gymin", tipo: "dispositivo", oggetto: "lettura", ok: false, dati: errore(e) }];
+  } finally {
+    await db.end();
+  }
+}
+
 type Connessione = { chiave: string; nome: string | null; ruolo: string | null; ultimo_login: string | null; ultima_attivita: string | null };
 
 // Utenti online (ogni minuto): copia le viste utenti delle app in ipamonitor.connessioni.
@@ -265,7 +297,8 @@ function descrivi(c: Controllo) {
   const cosa = c.tipo === "sito" ? `sito ${d.nome ?? c.oggetto}`
     : c.tipo === "github" ? c.oggetto.replace("workflow:", "workflow ")
     : c.tipo === "funzioni" ? `Edge Function ${c.oggetto}`
-    : c.tipo === "metriche" ? "metriche" : `Supabase ${c.oggetto.replaceAll("_", " ")}`;
+    : c.tipo === "metriche" ? "metriche"
+    : c.tipo === "dispositivo" ? c.oggetto.replace(/^(\w+):/, (_, t) => (t === "tornello" ? "tornello " : t === "shelly" ? "Shelly " : "tablet ")) : `Supabase ${c.oggetto.replaceAll("_", " ")}`;
   const motivo = d.errore ?? (d.status ? `HTTP ${d.status}` : d.esito ?? (d.mail_errori_24h ? `${d.mail_errori_24h} mail in errore` : d.errori ? `${d.errori} errori` : ""));
   return { cosa, motivo: String(motivo).slice(0, 120) };
 }
@@ -311,8 +344,13 @@ Deno.serve(async (req) => {
 
   const corpo = await req.json().catch(() => ({}));
   if (corpo?.solo === "utenti") {
-    const [utenti, prova] = await Promise.all([raccogliUtenti(), provaNuovi().catch((e) => errore(e).errore)]);
-    return Response.json({ utenti, prova });
+    const [utenti, prova, disp] = await Promise.all([raccogliUtenti(), provaNuovi().catch((e) => errore(e).errore), dispositiviGymin()]);
+    if (disp.length) {
+      const righe = disp.map((c) => ({ ...c, latenza_ms: null, dati: c.dati == null ? null : sql.json(c.dati as postgres.JSONValue) }));
+      await sql`insert into ipamonitor.controlli ${sql(righe, "app_id", "tipo", "oggetto", "ok", "latenza_ms", "dati")}`;
+    }
+    const notifiche = disp.length ? await aggiornaAvvisi(disp).catch((e) => errore(e).errore) : 0;
+    return Response.json({ utenti, prova, dispositivi: disp.length, notifiche });
   }
   if (corpo?.solo === "test") {
     await preparaPush(); // crea le chiavi anche se nessun dispositivo è ancora iscritto

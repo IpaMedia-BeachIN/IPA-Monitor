@@ -155,6 +155,7 @@ export function Progetto() {
         </section>
       </div>
 
+      {r.dispositivi.length > 0 && <Dispositivi elenco={r.dispositivi} />}
       <LinkUtili link={linkUtili(app, r.siti, extra)} />
       <Utenti connessioni={connessioni} />
     </>
@@ -225,6 +226,51 @@ function Utenti({ connessioni }: { connessioni: Connessione[] }) {
         <p className="muto">Nessun utente registrato finora.</p>
       )}
       {letto && <p className="piccolo muto">Letto {quando(letto)} · online = attivo negli ultimi 3 minuti</p>}
+    </section>
+  );
+}
+
+function Dispositivi({ elenco }: { elenco: Controllo[] }) {
+  const apparecchi = elenco.filter((c) => /^(shelly|tablet):/.test(c.oggetto));
+  const tornello = (nome: string) => elenco.find((c) => c.oggetto === `tornello:${nome}`);
+  const offline = apparecchi.filter((c) => !c.dati?.online).length;
+  return (
+    <section className="pannello">
+      <div className="pannello-testa">
+        <h2>Dispositivi in palestra</h2>
+        <Stato livello={peggiore(elenco.map(livelloControllo))} testo={offline ? `${offline} offline` : "tutti online"} />
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Dispositivo</th>
+            <th>Rete</th>
+            <th>Tornello</th>
+            <th className="destra">Ultimo segnale</th>
+          </tr>
+        </thead>
+        <tbody>
+          {apparecchi.map((c) => {
+            const d = c.dati ?? {};
+            const t = d.tipo === "tablet" ? tornello(d.nome) : undefined;
+            return (
+              <tr key={c.oggetto}>
+                <td>
+                  {d.online ? "🟢 " : "🔴 "}
+                  {d.tipo === "shelly" ? "Shelly" : "Tablet"} <span className="muto">{d.nome}</span>
+                </td>
+                <td className="muto">
+                  {d.ip ?? "—"}
+                  {d.rssi != null && ` · ${d.rssi} dBm`}
+                </td>
+                <td>{t ? <Stato livello={livelloControllo(t)} testo={t.ok ? "raggiungibile" : "non raggiungibile"} /> : <span className="muto">—</span>}</td>
+                <td className="muto destra">{d.online ? "online" : quando(d.ultimo_segnale)}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <p className="piccolo muto">Online = segnale negli ultimi 3 minuti · letto {quando(elenco[0]?.creato_il)}</p>
     </section>
   );
 }
