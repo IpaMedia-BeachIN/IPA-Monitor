@@ -6,7 +6,8 @@
 //   MANAGEMENT_API_TOKEN  (o SUPABASE-PAT) token personale per la Management API (api.supabase.com)
 //   PAT_<APP>             token dell'account IpaMedia che possiede il progetto di quell'app
 //                         (es. PAT_GYMIN, PAT_NESTIN); se manca si usa il token generale
-//   GITHUB_TOKEN          token GitHub in sola lettura (Actions + Pull requests)
+//   GITHUB_TOKEN_<APP>    token GitHub in sola lettura (Actions + Pull requests) dell'org di quell'app
+//   GITHUB_TOKEN          token GitHub di riserva se manca quello per app
 //   GYMIN_MONITOR_DB_URL  stringa di connessione del ruolo monitor_ro sul DB di GymIN
 //   BEACHIN_MONITOR_DB_URL  idem sul DB di BeachIn (schema beachin)
 // Con body {"solo":"utenti"} (cron ogni minuto) aggiorna solo ipamonitor.connessioni (utenti online)
@@ -43,8 +44,10 @@ async function cronometra<T>(f: () => Promise<T>): Promise<[T, number]> {
   return [r, Math.round(performance.now() - t0)];
 }
 
+// Toglie eventuali credenziali (utente:password@) dai messaggi d'errore prima di salvarli.
 function errore(e: unknown) {
-  return { errore: e instanceof Error ? e.message : String(e) };
+  const m = e instanceof Error ? e.message : String(e);
+  return { errore: m.replace(/\/\/[^\s/@']*@/g, "//***@") };
 }
 
 async function controllaSito(app_id: string, nome: string, url: string): Promise<Controllo> {
@@ -116,7 +119,9 @@ async function controllaSupabase(app_id: string, ref: string): Promise<Controllo
 
 async function controllaGithub(app_id: string, repo: string): Promise<Controllo[]> {
   const h: Record<string, string> = { Accept: "application/vnd.github+json", "User-Agent": "ipa-monitor" };
-  if (GH) h.Authorization = `Bearer ${GH}`;
+  // Un token fine-grained vale per una sola organizzazione: GITHUB_TOKEN_<APP> per app, GITHUB_TOKEN come riserva.
+  const gh = Deno.env.get(`GITHUB_TOKEN_${app_id.toUpperCase()}`) ?? GH;
+  if (gh) h.Authorization = `Bearer ${gh}`;
   const out: Controllo[] = [];
   try {
     const { workflow_runs } = await api(
@@ -155,15 +160,16 @@ async function metricheBeachin(): Promise<Controllo[]> {
 
 async function metricheGymin(): Promise<Controllo[]> {
   if (!GYMIN_DB) return [];
-  const db = postgres(GYMIN_DB, { prepare: false, max: 1, connect_timeout: 10 });
+  let db: postgres.Sql | undefined;
   try {
+    db = postgres(GYMIN_DB, { prepare: false, max: 1, connect_timeout: 10 });
     const [r] = await db`select * from monitor.riepilogo`;
     const ok = Number(r.mail_errori_24h) === 0;
     return [{ app_id: "gymin", tipo: "metriche", oggetto: "riepilogo", ok, dati: r }];
   } catch (e) {
     return [{ app_id: "gymin", tipo: "metriche", oggetto: "riepilogo", ok: false, dati: errore(e) }];
   } finally {
-    await db.end();
+    await db?.end();
   }
 }
 
@@ -216,7 +222,7 @@ async function preparaPush() {
   }
   await sql`insert into ipamonitor.impostazioni (chiave, valore) values ('vapid_public', ${chiavi.publicKey})
     on conflict (chiave) do update set valore = excluded.valore`;
-  webpush.setVapidDetails("https://ipamedia-beachin.github.io/IPA-Monitor/", chiavi.publicKey, chiavi.privateKey);
+  webpush.setVapidDetails("https://ipamedia-org.github.io/IPA-Monitor/", chiavi.publicKey, chiavi.privateKey);
 }
 
 async function invia(iscrizioni: Iscrizione[], n: Notifica) {
