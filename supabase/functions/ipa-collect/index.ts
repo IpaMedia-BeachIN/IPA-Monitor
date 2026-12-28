@@ -155,15 +155,16 @@ async function metricheBeachin(): Promise<Controllo[]> {
 
 async function metricheGymin(): Promise<Controllo[]> {
   if (!GYMIN_DB) return [];
-  const db = postgres(GYMIN_DB, { prepare: false, max: 1, connect_timeout: 10 });
+  let db: postgres.Sql | undefined;
   try {
+    db = postgres(GYMIN_DB, { prepare: false, max: 1, connect_timeout: 10 });
     const [r] = await db`select * from monitor.riepilogo`;
     const ok = Number(r.mail_errori_24h) === 0;
     return [{ app_id: "gymin", tipo: "metriche", oggetto: "riepilogo", ok, dati: r }];
   } catch (e) {
     return [{ app_id: "gymin", tipo: "metriche", oggetto: "riepilogo", ok: false, dati: errore(e) }];
   } finally {
-    await db.end();
+    await db?.end();
   }
 }
 
