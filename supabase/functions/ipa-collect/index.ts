@@ -222,7 +222,7 @@ async function preparaPush() {
   }
   await sql`insert into ipamonitor.impostazioni (chiave, valore) values ('vapid_public', ${chiavi.publicKey})
     on conflict (chiave) do update set valore = excluded.valore`;
-  webpush.setVapidDetails("https://ipamedia-beachin.github.io/IPA-Monitor/", chiavi.publicKey, chiavi.privateKey);
+  webpush.setVapidDetails("https://ipamedia-org.github.io/IPA-Monitor/", chiavi.publicKey, chiavi.privateKey);
 }
 
 async function invia(iscrizioni: Iscrizione[], n: Notifica) {
