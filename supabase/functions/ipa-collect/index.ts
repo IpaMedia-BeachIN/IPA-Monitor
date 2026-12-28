@@ -6,7 +6,8 @@
 //   MANAGEMENT_API_TOKEN  (o SUPABASE-PAT) token personale per la Management API (api.supabase.com)
 //   PAT_<APP>             token dell'account IpaMedia che possiede il progetto di quell'app
 //                         (es. PAT_GYMIN, PAT_NESTIN); se manca si usa il token generale
-//   GITHUB_TOKEN          token GitHub in sola lettura (Actions + Pull requests)
+//   GITHUB_TOKEN_<APP>    token GitHub in sola lettura (Actions + Pull requests) dell'org di quell'app
+//   GITHUB_TOKEN          token GitHub di riserva se manca quello per app
 //   GYMIN_MONITOR_DB_URL  stringa di connessione del ruolo monitor_ro sul DB di GymIN
 //   BEACHIN_MONITOR_DB_URL  idem sul DB di BeachIn (schema beachin)
 // Con body {"solo":"utenti"} (cron ogni minuto) aggiorna solo ipamonitor.connessioni (utenti online)
@@ -118,7 +119,9 @@ async function controllaSupabase(app_id: string, ref: string): Promise<Controllo
 
 async function controllaGithub(app_id: string, repo: string): Promise<Controllo[]> {
   const h: Record<string, string> = { Accept: "application/vnd.github+json", "User-Agent": "ipa-monitor" };
-  if (GH) h.Authorization = `Bearer ${GH}`;
+  // Un token fine-grained vale per una sola organizzazione: GITHUB_TOKEN_<APP> per app, GITHUB_TOKEN come riserva.
+  const gh = Deno.env.get(`GITHUB_TOKEN_${app_id.toUpperCase()}`) ?? GH;
+  if (gh) h.Authorization = `Bearer ${gh}`;
   const out: Controllo[] = [];
   try {
     const { workflow_runs } = await api(
