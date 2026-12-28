@@ -59,7 +59,7 @@ export function Notifiche() {
   }
 
   if (stato === "non-supportate") return null;
-  if (stato === "bloccate") return <span className="muto piccolo" title="Riattivale dalle impostazioni del telefono">🔕 bloccate</span>;
+  if (stato === "bloccate") return <span className="muto piccolo" title="Riattivale dalle impostazioni del telefono">🔕<span className="nascondi-mobile"> bloccate</span></span>;
   return (
     <button className="secondario" disabled={stato === "attendo"} onClick={stato === "attive" ? disattiva : attiva}
       title={stato === "attive" ? "Notifiche attive su questo dispositivo: tocca per spegnerle" : "Ricevi le criticità su questo dispositivo"}>

@@ -12,7 +12,10 @@ import {
   caricaLink,
   caricaStorico,
   caricaUltimo,
+  areaControllo,
   descriviProblema,
+  logoApp,
+  problemaBreve,
   linkUtili,
   livelloControllo,
   nomeWorkflow,
@@ -44,7 +47,7 @@ export function Progetto() {
         {app.nome}
       </p>
       <div className="titolo-progetto">
-        {app.logo && <img className="logo-cliente" src={app.logo} alt="" />}
+        {logoApp(app) && <img className="logo-cliente" src={logoApp(app)} alt="" />}
         <h1>Monitoring {app.nome}</h1>
         <Stato livello={r.livello} />
       </div>
@@ -65,9 +68,15 @@ export function Progetto() {
         <section className={`pannello avviso avviso-${peggiore(r.problemi.map(livelloControllo))}`}>
           <h2>Da guardare</h2>
           <ul className="problemi">
-            {r.problemi.map((c) => (
+            {raggruppa(r.problemi).map(({ c, volte }) => (
               <li key={c.tipo + c.oggetto} className={`problema-${livelloControllo(c)}`}>
-                {descriviProblema(c)} <span className="muto">· {quando(c.creato_il)}</span>
+                <details>
+                  <summary>
+                    <strong>{areaControllo(c)}</strong>: {problemaBreve(c)}
+                    {volte > 1 && <span className="muto"> ×{volte}</span>} <span className="muto">· {quando(c.creato_il)}</span>
+                  </summary>
+                  <pre className="problema-dettaglio">{descriviProblema(c)}</pre>
+                </details>
               </li>
             ))}
           </ul>
@@ -138,7 +147,7 @@ export function Progetto() {
             r.metriche.ok || !r.metriche.dati?.errore ? (
               <Metriche gymin={eGymin(app)} m={r.metriche} />
             ) : (
-              <p className="errore">{descriviProblema(r.metriche)}</p>
+              <ErroreBreve c={r.metriche} />
             )
           ) : (
             <Manca cosa={eGymin(app) ? "il segreto GYMIN_MONITOR_DB_URL (vedi docs/ATTIVAZIONE.md, punto 3)" : "la vista di riepilogo"} />
@@ -260,7 +269,7 @@ function Servizi({ salute, erroriApi }: { salute: Controllo; erroriApi: Controll
   const servizi = Array.isArray(salute.dati) ? (salute.dati as { name: string; healthy: boolean; status?: string }[]) : [];
   return (
     <>
-      {salute.dati?.errore && <p className="errore">{salute.dati.errore}</p>}
+      {salute.dati?.errore && <ErroreBreve c={salute} />}
       <ul className="etichette">
         {servizi.map((s) => (
           <li key={s.name}>
@@ -272,7 +281,7 @@ function Servizi({ salute, erroriApi }: { salute: Controllo; erroriApi: Controll
       {erroriApi && (
         <p className="piccolo">
           {erroriApi.dati?.errore ? (
-            <span className="errore">Log non leggibili: {erroriApi.dati.errore}</span>
+            <ErroreBreve c={erroriApi} prefisso="Log non leggibili: " />
           ) : (
             <>Errori 5xx ultimi 10 min: <strong>{erroriApi.dati?.errori ?? 0}</strong></>
           )}
@@ -338,5 +347,30 @@ function Metriche({ gymin, m }: { gymin: boolean; m: Controllo }) {
         );
       })}
     </dl>
+  );
+}
+
+/** Stesso errore su più controlli (es. tanti 403 di Supabase): una riga sola con il conteggio. */
+function raggruppa(problemi: Controllo[]) {
+  const gruppi = new Map<string, { c: Controllo; volte: number }>();
+  for (const c of problemi) {
+    const k = areaControllo(c) + "|" + descriviProblema(c);
+    const g = gruppi.get(k);
+    if (g) g.volte++;
+    else gruppi.set(k, { c, volte: 1 });
+  }
+  return [...gruppi.values()];
+}
+
+/** Errore in una riga corta; il testo completo si apre toccando la riga. */
+function ErroreBreve({ c, prefisso = "" }: { c: Controllo; prefisso?: string }) {
+  return (
+    <details className="errore errore-breve">
+      <summary>
+        {prefisso}
+        {problemaBreve(c)}
+      </summary>
+      <pre className="problema-dettaglio">{descriviProblema(c)}</pre>
+    </details>
   );
 }

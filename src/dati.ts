@@ -189,3 +189,61 @@ export function descriviProblema(c: Controllo): string {
 }
 
 export const nomeWorkflow = (c: Controllo) => c.oggetto.replace(/^workflow:/, "");
+
+/** Loghi delle app (public/loghi), riconosciute dal nome o dal prodotto. In demo vince il logo del cliente. */
+const LOGHI: Record<string, string> = { beachin: "loghi/beachin.png", gymin: "loghi/gymin.png", nestin: "loghi/nestin.png" };
+export function logoApp(a: App): string | undefined {
+  if (a.logo) return a.logo;
+  const chiave = Object.keys(LOGHI).find((k) => [a.id, a.nome, a.prodotto].some((v) => v?.toLowerCase().replace(/\s/g, "") === k));
+  return chiave && LOGHI[chiave];
+}
+
+/** Dove sta il problema, in poche parole. */
+export function areaControllo(c: Controllo): string {
+  switch (c.tipo) {
+    case "sito":
+      return c.dati?.nome ?? "Sito";
+    case "github":
+      return c.oggetto.startsWith("workflow:") ? nomeWorkflow(c) : "GitHub";
+    case "supabase":
+      return c.oggetto === "errori_api_10min" ? "Supabase API" : "Supabase";
+    case "funzioni":
+      return `Edge Function ${c.oggetto}`;
+    case "metriche":
+      return "Dati app";
+  }
+  // Tipi aggiunti dopo (es. dispositivi GymIN): "tornello:Tablet 8" → "Tornello"
+  const o = c.oggetto.split(":")[0];
+  return o.charAt(0).toUpperCase() + o.slice(1);
+}
+
+const CODICI: Record<string, string> = {
+  "401": "non autorizzato",
+  "403": "accesso negato",
+  "404": "non trovato",
+  "429": "troppe richieste",
+};
+
+/** Versione corta di descriviProblema: niente JSON né URL, al massimo ~70 caratteri. */
+export function problemaBreve(c: Controllo): string {
+  const testo = descriviProblema(c);
+  const http = testo.match(/^(\d{3})\b/);
+  if (http) {
+    const cod = http[1];
+    const desc = CODICI[cod] ?? (cod.startsWith("5") ? "errore del server" : "errore");
+    return `${desc} (${cod})`;
+  }
+  const pulito = testo.replace(/https?:\/\/\S+/g, "").replace(/\s+/g, " ").trim();
+  return pulito.length > 70 ? pulito.slice(0, 68) + "…" : pulito;
+}
+
+/** Come quando() ma per spazi stretti: "16 min", "5 h", "30 nov". */
+export function quandoBreve(iso: string | null | undefined): string {
+  if (!iso) return "mai";
+  const d = new Date(iso);
+  const min = (Date.now() - d.getTime()) / 60_000;
+  if (min < 1) return "adesso";
+  if (min < 60) return `${Math.round(min)} min`;
+  if (min < 24 * 60) return `${Math.round(min / 60)} h`;
+  return d.toLocaleDateString("it-IT", { day: "numeric", month: "short" });
+}

@@ -189,3 +189,46 @@ tr:first-child td { border-top: 0; }
 .logo-cliente { width: 44px; height: 44px; flex: none; object-fit: contain; background: #fff; border: 1px solid var(--bordo); border-radius: 10px; padding: 3px; }
 .titolo-progetto .logo-cliente { width: 52px; height: 52px; }
 .titolo-progetto .logo-cliente + h1 { margin-right: auto; }
+
+/* Card compatte in home: logo, stato, 4 indicatori e una riga di problemi */
+.griglia { grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
+.card { gap: 0.8rem; padding: 0.9rem 1rem; }
+.card-testa { flex-wrap: nowrap; }
+.card .logo-cliente { width: 40px; height: 40px; border-radius: 10px; padding: 2px; }
+.logo-iniziale { display: grid; place-items: center; font-weight: 700; color: #001e4f; }
+.indicatori { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.4rem; }
+.indicatore { display: grid; gap: 0.1rem; padding: 0.4rem 0.5rem; border-radius: 8px; background: var(--sfondo); border-left: 3px solid var(--bordo); min-width: 0; }
+.indicatore-nome { font-size: 0.72rem; color: var(--testo-2); }
+.indicatore-valore { font-size: 0.9rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.indicatore-ok { border-left-color: var(--ok); }
+.indicatore-attenzione { border-left-color: var(--attenzione); background: var(--attenzione-fondo); }
+.indicatore-attenzione .indicatore-valore { color: var(--attenzione-testo); }
+.indicatore-critico { border-left-color: var(--critico); background: var(--critico-fondo); }
+.indicatore-critico .indicatore-valore { color: var(--critico-testo); }
+.indicatore-neutro { border-left-color: var(--accento); }
+.card-piede { display: flex; align-items: center; gap: 0.75rem; margin: 0; padding-top: 0.6rem; border-top: 1px solid var(--bordo); min-width: 0; }
+.card-problemi { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.card-problemi::before { margin-right: 0.35rem; }
+.card-ora { margin-left: auto; white-space: nowrap; }
+
+/* Dettaglio problemi: riga corta, testo completo aprendo la riga */
+.problemi details summary { cursor: pointer; list-style: none; }
+.problemi details summary::-webkit-details-marker { display: none; }
+.problemi details[open] summary { margin-bottom: 0.35rem; }
+.problema-dettaglio {
+  margin: 0; padding: 0.5rem 0.65rem; border-radius: 8px; background: var(--sfondo); color: var(--testo-2);
+  font-size: 0.78rem; white-space: pre-wrap; word-break: break-word;
+}
+@media (max-width: 560px) {
+  .indicatori { gap: 0.3rem; }
+  .indicatore { padding: 0.35rem 0.4rem; }
+  .indicatore-valore { font-size: 0.85rem; }
+  .titolo-progetto h1 { font-size: 1.2rem; }
+}
+.errore-breve summary { cursor: pointer; }
+.errore-breve[open] summary { margin-bottom: 0.35rem; }
+.marchio { white-space: nowrap; }
+@media (max-width: 560px) {
+  .barra { gap: 0.5rem; }
+  .barra button.secondario { padding: 0.3rem 0.6rem; }
+}
